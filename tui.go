@@ -1,0 +1,295 @@
+package main
+
+import (
+	"fmt"
+	"log"
+	"strconv"
+	"strings"
+
+	"github.com/charmbracelet/bubbles/textarea"
+	"github.com/charmbracelet/bubbles/textinput"
+	"github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
+)
+
+const (
+	modeViewing = iota
+	modeEditingNotes
+	modeEditingRating
+)
+
+type model struct {
+	submissions   []Submission
+	userData      *UserData
+	currentIndex  int
+	mode          int
+	notesInput    textarea.Model
+	ratingInput   textinput.Model
+	windowWidth   int
+	windowHeight  int
+}
+
+var (
+	titleStyle = lipgloss.NewStyle().
+			Bold(true).
+			Foreground(lipgloss.Color("#FAFAFA")).
+			Background(lipgloss.Color("#7D56F4")).
+			Padding(0, 1)
+
+	headerStyle = lipgloss.NewStyle().
+			Bold(true).
+			Foreground(lipgloss.Color("#FFFFFF"))
+
+	contentStyle = lipgloss.NewStyle().
+			Padding(1, 2).
+			Border(lipgloss.RoundedBorder()).
+			BorderForeground(lipgloss.Color("#874BFD"))
+
+	helpStyle = lipgloss.NewStyle().
+			Foreground(lipgloss.Color("#626262"))
+
+	ratingStyle = lipgloss.NewStyle().
+			Bold(true).
+			Foreground(lipgloss.Color("#FFD700"))
+
+	notesStyle = lipgloss.NewStyle().
+			Italic(true).
+			Foreground(lipgloss.Color("#87CEEB"))
+)
+
+func initialModel() model {
+	submissions, err := loadSubmissions()
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	userData, err := loadUserData()
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ta := textarea.New()
+	ta.Placeholder = "Enter your notes here..."
+	ta.CharLimit = 1000
+	ta.SetWidth(60)
+	ta.SetHeight(5)
+
+	ti := textinput.New()
+	ti.Placeholder = "1-5"
+	ti.CharLimit = 1
+	ti.Width = 5
+
+	return model{
+		submissions: submissions,
+		userData:    userData,
+		currentIndex: 0,
+		mode:        modeViewing,
+		notesInput:  ta,
+		ratingInput: ti,
+	}
+}
+
+func (m model) Init() tea.Cmd {
+	return nil
+}
+
+func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	var cmd tea.Cmd
+
+	switch msg := msg.(type) {
+	case tea.WindowSizeMsg:
+		m.windowWidth = msg.Width
+		m.windowHeight = msg.Height
+		m.notesInput.SetWidth(msg.Width - 10)
+		return m, nil
+
+	case tea.KeyMsg:
+		switch m.mode {
+		case modeViewing:
+			switch msg.String() {
+			case "q", "ctrl+c":
+				return m, tea.Quit
+
+			case "left", "h":
+				if m.currentIndex > 0 {
+					m.currentIndex--
+					m.loadCurrentReview()
+				}
+
+			case "right", "l":
+				if m.currentIndex < len(m.submissions)-1 {
+					m.currentIndex++
+					m.loadCurrentReview()
+				}
+
+			case "n":
+				m.mode = modeEditingNotes
+				m.notesInput.Focus()
+
+			case "r":
+				m.mode = modeEditingRating
+				m.ratingInput.Focus()
+			}
+
+		case modeEditingNotes:
+			switch msg.String() {
+			case "ctrl+s":
+				m.saveCurrentReview()
+				m.mode = modeViewing
+
+			case "esc":
+				m.mode = modeViewing
+				m.notesInput.Blur()
+
+			default:
+				m.notesInput, cmd = m.notesInput.Update(msg)
+			}
+
+		case modeEditingRating:
+			switch msg.String() {
+			case "enter":
+				m.saveCurrentReview()
+				m.mode = modeViewing
+				m.ratingInput.Blur()
+
+			case "esc":
+				m.mode = modeViewing
+				m.ratingInput.Blur()
+
+			default:
+				m.ratingInput, cmd = m.ratingInput.Update(msg)
+			}
+		}
+	}
+
+	return m, cmd
+}
+
+func (m model) View() string {
+	if len(m.submissions) == 0 {
+		return "No submissions found."
+	}
+
+	sub := m.submissions[m.currentIndex]
+	review := m.getCurrentReview()
+
+	var content strings.Builder
+
+	progress := fmt.Sprintf("Submission %d of %d", m.currentIndex+1, len(m.submissions))
+	content.WriteString(titleStyle.Render(progress) + "\n\n")
+
+	content.WriteString(headerStyle.Render("Title: ") + sub.Title + "\n")
+	content.WriteString(headerStyle.Render("Author: ") + sub.Name)
+	if sub.Organization != "" {
+		content.WriteString(" (" + sub.Organization + ")")
+	}
+	content.WriteString("\n")
+	content.WriteString(headerStyle.Render("Format: ") + sub.TalkFormat + "\n")
+	content.WriteString(headerStyle.Render("Level: ") + sub.AudienceLevel + "\n\n")
+
+	content.WriteString(headerStyle.Render("Abstract:\n"))
+	content.WriteString(wordWrap(sub.Abstract, 80) + "\n\n")
+
+	if len(sub.Tags) > 0 {
+		content.WriteString(headerStyle.Render("Tags: ") + strings.Join(sub.Tags, ", ") + "\n\n")
+	}
+
+	content.WriteString(ratingStyle.Render(fmt.Sprintf("Your Rating: %s", getRatingStars(review.Rating))) + "\n")
+	if review.Notes != "" {
+		content.WriteString(notesStyle.Render("Your Notes: " + review.Notes) + "\n")
+	}
+
+	content.WriteString("\n")
+
+	switch m.mode {
+	case modeEditingNotes:
+		content.WriteString(headerStyle.Render("Edit Notes (Ctrl+S to save, Esc to cancel):\n"))
+		content.WriteString(m.notesInput.View())
+
+	case modeEditingRating:
+		content.WriteString(headerStyle.Render("Edit Rating (Enter to save, Esc to cancel):\n"))
+		content.WriteString(m.ratingInput.View())
+
+	default:
+		content.WriteString(helpStyle.Render("← → / h l: Navigate | n: Notes | r: Rating | q: Quit"))
+	}
+
+	return contentStyle.Render(content.String())
+}
+
+func (m *model) loadCurrentReview() {
+	review := m.getCurrentReview()
+	
+	m.notesInput.SetValue(review.Notes)
+	m.ratingInput.SetValue(strconv.Itoa(review.Rating))
+}
+
+func (m *model) getCurrentReview() Review {
+	sub := m.submissions[m.currentIndex]
+	if review, exists := m.userData.Reviews[sub.GetID()]; exists {
+		return review
+	}
+	return Review{}
+}
+
+func (m *model) saveCurrentReview() {
+	sub := m.submissions[m.currentIndex]
+	
+	rating := 0
+	if r, err := strconv.Atoi(m.ratingInput.Value()); err == nil && r >= 1 && r <= 5 {
+		rating = r
+	}
+	
+	review := Review{
+		Rating: rating,
+		Notes:  m.notesInput.Value(),
+	}
+	
+	m.userData.Reviews[sub.GetID()] = review
+	saveUserData(m.userData)
+}
+
+func getRatingStars(rating int) string {
+	if rating == 0 {
+		return "Not rated"
+	}
+	return strings.Repeat("★", rating) + strings.Repeat("☆", 5-rating)
+}
+
+func wordWrap(text string, width int) string {
+	if len(text) <= width {
+		return text
+	}
+	
+	var result strings.Builder
+	words := strings.Fields(text)
+	lineLength := 0
+	
+	for i, word := range words {
+		if i > 0 && lineLength+len(word)+1 > width {
+			result.WriteString("\n")
+			lineLength = 0
+		}
+		
+		if lineLength > 0 {
+			result.WriteString(" ")
+			lineLength++
+		}
+		
+		result.WriteString(word)
+		lineLength += len(word)
+	}
+	
+	return result.String()
+}
+
+func startTUI() {
+	p := tea.NewProgram(
+		initialModel(),
+		tea.WithAltScreen(),
+	)
+
+	if _, err := p.Run(); err != nil {
+		log.Fatal(err)
+	}
+}
