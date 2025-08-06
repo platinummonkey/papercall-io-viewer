@@ -68,15 +68,3 @@ release:
   prerelease: auto
   name_template: "{{.ProjectName}} v{{.Version}}"
 
-brews:
-  - name: papercall-viewer
-    homepage: "https://github.com/platinummonkey/papercall-json-viewer"
-    description: "A CLI-based conference talk submission viewer"
-    license: "MIT"
-    repository:
-      owner: platinummonkey
-      name: homebrew-tap
-    directory: Formula
-    commit_author:
-      name: goreleaserbot
-      email: goreleaser@carlosbecker.com
