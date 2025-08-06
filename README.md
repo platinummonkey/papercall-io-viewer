@@ -1,4 +1,4 @@
-# PaperCall JSON Viewer
+# PaperCall.io JSON Viewer
 
 A CLI-based conference talk submission viewer built with Go and [Charm](https://charm.sh/) libraries. Navigate through submissions, rate talks, take notes, and manage your conference review process efficiently.
 
@@ -14,11 +14,24 @@ A CLI-based conference talk submission viewer built with Go and [Charm](https://
 
 ## Installation
 
-### Prerequisites
+### Download Pre-built Binaries
 
-- Go 1.21 or later
+Download the latest release for your platform from the [releases page](https://github.com/platinummonkey/papercall-json-viewer/releases).
+
+**Linux/macOS:**
+```bash
+# Download and extract (replace VERSION and OS_ARCH with actual values)
+curl -L -o papercall-viewer.tar.gz "https://github.com/platinummonkey/papercall-json-viewer/releases/download/VERSION/papercall-viewer_OS_ARCH.tar.gz"
+tar -xzf papercall-viewer.tar.gz
+sudo mv papercall-viewer /usr/local/bin/
+```
+
+**Windows:**
+Download the `.zip` file from releases and extract `papercall-viewer.exe` to a folder in your PATH.
 
 ### Build from Source
+
+**Prerequisites:** Go 1.21 or later
 
 ```bash
 git clone https://github.com/platinummonkey/papercall-json-viewer.git
@@ -33,7 +46,7 @@ go build -o papercall-viewer
 Start the interactive viewer:
 
 ```bash
-./papercall-viewer "path/to/submissions.json"
+papercall-viewer "path/to/submissions.json"
 ```
 
 ### List Top Rated Talks
@@ -41,7 +54,7 @@ Start the interactive viewer:
 Display your top-rated submissions in descending order:
 
 ```bash
-./papercall-viewer --top "path/to/submissions.json"
+papercall-viewer --top "path/to/submissions.json"
 ```
 
 ## Controls
@@ -83,8 +96,8 @@ The application will work with any JSON structure that includes these basic fiel
 
 Your ratings and notes are automatically saved to a reviews file named after your submissions file:
 
-- Input: `Texas Linux Festival 2025 Submissions.json`
-- Reviews: `Texas Linux Festival 2025 Submissions_reviews.json`
+- Input: `submissions.json`
+- Reviews: `submissions_reviews.json`
 
 The reviews file structure:
 ```json
@@ -101,11 +114,11 @@ The reviews file structure:
 
 ## Example Workflow
 
-1. **Load submissions**: `./papercall-viewer conference-submissions.json`
+1. **Load submissions**: `papercall-viewer conference-submissions.json`
 2. **Review each talk**: Navigate with arrow keys, read abstracts and details
 3. **Rate talks**: Press `r`, enter 1-5, press Enter
 4. **Add notes**: Press `n`, write notes, press Ctrl+S
-5. **View top picks**: `./papercall-viewer --top conference-submissions.json`
+5. **View top picks**: `papercall-viewer --top conference-submissions.json`
 
 ## Dependencies
 
