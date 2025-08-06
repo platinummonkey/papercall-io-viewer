@@ -100,7 +100,11 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		m.windowWidth = msg.Width
 		m.windowHeight = msg.Height
-		m.notesInput.SetWidth(msg.Width - 10)
+		// Adjust component widths based on terminal size
+		notesWidth := max(20, msg.Width-10)
+		m.notesInput.SetWidth(notesWidth)
+		// Update content style width
+		contentStyle = contentStyle.Width(msg.Width - 4)
 		return m, nil
 
 	case tea.KeyMsg:
@@ -174,24 +178,51 @@ func (m model) View() string {
 	review := m.getCurrentReview()
 
 	var content strings.Builder
+	
+	// Calculate wrap width based on terminal width
+	wrapWidth := max(40, m.windowWidth-8) // Leave margin for borders/padding
 
 	progress := fmt.Sprintf("Submission %d of %d", m.currentIndex+1, len(m.submissions))
 	content.WriteString(titleStyle.Render(progress) + "\n\n")
 
-	content.WriteString(headerStyle.Render("Title: ") + sub.Title + "\n")
+	content.WriteString(headerStyle.Render("Title: ") + wordWrap(sub.Title, wrapWidth) + "\n")
 	content.WriteString(headerStyle.Render("Author: ") + sub.Name)
 	if sub.Organization != "" {
 		content.WriteString(" (" + sub.Organization + ")")
 	}
 	content.WriteString("\n")
+	
+	// Add speaker details
+	if sub.Location != "" {
+		content.WriteString(headerStyle.Render("Location: ") + sub.Location + "\n")
+	}
+	if sub.Twitter != "" {
+		content.WriteString(headerStyle.Render("Twitter: ") + sub.Twitter + "\n")
+	}
+	if sub.URL != "" {
+		content.WriteString(headerStyle.Render("URL: ") + wordWrap(sub.URL, wrapWidth) + "\n")
+	}
+	
 	content.WriteString(headerStyle.Render("Format: ") + sub.TalkFormat + "\n")
 	content.WriteString(headerStyle.Render("Level: ") + sub.AudienceLevel + "\n\n")
 
+	// Add bio if present
+	if sub.Bio != "" {
+		content.WriteString(headerStyle.Render("Bio:\n"))
+		content.WriteString(wordWrap(sub.Bio, wrapWidth) + "\n\n")
+	}
+
 	content.WriteString(headerStyle.Render("Abstract:\n"))
-	content.WriteString(wordWrap(sub.Abstract, 80) + "\n\n")
+	content.WriteString(wordWrap(sub.Abstract, wrapWidth) + "\n\n")
+
+	// Add description if present
+	if sub.Description != "" {
+		content.WriteString(headerStyle.Render("Description:\n"))
+		content.WriteString(wordWrap(sub.Description, wrapWidth) + "\n\n")
+	}
 
 	if len(sub.Tags) > 0 {
-		content.WriteString(headerStyle.Render("Tags: ") + strings.Join(sub.Tags, ", ") + "\n\n")
+		content.WriteString(headerStyle.Render("Tags: ") + wordWrap(strings.Join(sub.Tags, ", "), wrapWidth) + "\n\n")
 	}
 
 	content.WriteString(ratingStyle.Render(fmt.Sprintf("Your Rating: %s", getRatingStars(review.Rating))) + "\n")
@@ -257,6 +288,9 @@ func getRatingStars(rating int) string {
 }
 
 func wordWrap(text string, width int) string {
+	if width <= 0 {
+		width = 40 // Fallback minimum width
+	}
 	if len(text) <= width {
 		return text
 	}
@@ -266,6 +300,24 @@ func wordWrap(text string, width int) string {
 	lineLength := 0
 	
 	for i, word := range words {
+		// Handle very long words that exceed the width
+		if len(word) > width {
+			if lineLength > 0 {
+				result.WriteString("\n")
+				lineLength = 0
+			}
+			// Break long words
+			for len(word) > width {
+				result.WriteString(word[:width-1] + "-\n")
+				word = word[width-1:]
+			}
+			if len(word) > 0 {
+				result.WriteString(word)
+				lineLength = len(word)
+			}
+			continue
+		}
+		
 		if i > 0 && lineLength+len(word)+1 > width {
 			result.WriteString("\n")
 			lineLength = 0
@@ -281,6 +333,14 @@ func wordWrap(text string, width int) string {
 	}
 	
 	return result.String()
+}
+
+// Helper function for max since Go doesn't have built-in max for int
+func max(a, b int) int {
+	if a > b {
+		return a
+	}
+	return b
 }
 
 func startTUI() {
